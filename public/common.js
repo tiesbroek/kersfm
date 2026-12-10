@@ -24,9 +24,10 @@ function connect(onMessage, onOpen) {
   return link;
 }
 
-function showBadge(live) {
-  $('badge').textContent = live ? '● LIVE' : 'Offline';
-  $('badge').classList.toggle('live', live);
+function showBadge(mode) {
+  const names = { live: '● LIVE', replay: '↻ Herhaling', auto: '♫ Nonstop', off: 'Offline' };
+  $('badge').textContent = names[mode] || 'Offline';
+  $('badge').className = 'badge ' + (names[mode] ? mode : '');
 }
 
 function chatLine(m, onDelete) {

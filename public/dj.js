@@ -15,10 +15,11 @@ const link = connect(msg => {
   }
   if (msg.type === 'auth-fail') { creds = null; $('loginMsg').textContent = msg.text; $('login').hidden = false; $('panel').hidden = true; }
   if (msg.type === 'status') {
-    showBadge(msg.live);
-    $('count').textContent = msg.live ? `🎧 ${msg.listeners} · DJ ${msg.dj}` : '';
+    showBadge(msg.mode);
+    $('count').textContent = `🎧 ${msg.listeners}${msg.live ? ' · DJ ' + msg.dj : ''}`;
   }
   if (msg.type === 'live-ok') startRecorder();
+  if (msg.type === 'recordings') showRecordings(msg.recordings);
   if (msg.type === 'stopped') stopRecorder('Uitzending gestopt.');
   if (msg.type === 'error') $('liveMsg').textContent = msg.text;
   if (msg.type === 'requests') showRequests(msg.requests);
@@ -185,7 +186,7 @@ function sendTitle() {
   if (isLive) {
     const playing = deck && !deck.audio.paused;
     if (!playing && pcStream) return link.send({ type: 'now-playing', title: $('pcTitle').value });
-    link.send({ type: 'now-playing', title: playing ? deck.name : '', link: playing ? deck.link : null });
+    link.send({ type: 'now-playing', title: playing ? deck.name : '', link: playing ? deck.link : null, image: playing ? deck.image : null });
   }
 }
 window.addEventListener('beforeunload', e => { if (isLive) e.preventDefault(); });
@@ -265,6 +266,9 @@ async function play(track) {
   };
   audio.play().catch(() => {});
   $('current').textContent = track.name;
+  $('cover').hidden = !d.image;
+  $('cover').onerror = () => { $('cover').hidden = true; };
+  if (d.image) $('cover').src = d.image;
   showQueue();
 }
 
@@ -380,7 +384,7 @@ async function search(q) {
   }
 }
 function resultLine(t) {
-  const track = () => ({ id: t.id, name: `${t.artist} - ${t.title}`, link: t.link });
+  const track = () => ({ id: t.id, name: `${t.artist} - ${t.title}`, link: t.link, image: t.image });
   const li = el('li', {});
   if (t.image && t.image.startsWith('https://')) li.append(el('img', { src: t.image, alt: '', onerror: e => e.target.remove() }));
   li.append(
@@ -424,6 +428,17 @@ $('jingleFile').onchange = async e => {
     }));
   } catch { $('liveMsg').textContent = 'Dat jinglebestand kan niet gelezen worden.'; }
 };
+
+// ---------- herhalingen ----------
+function showRecordings(list) {
+  if (!list.length) return $('recordings').replaceChildren(el('li', { className: 'muted', textContent: 'Nog geen opnames' }));
+  $('recordings').replaceChildren(...list.map(r => el('li', {},
+    el('span', { className: 'grow' },
+      el('div', { textContent: `DJ ${r.dj}` }),
+      el('div', { className: 'muted', textContent: `${new Date(r.start).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${clock(r.seconds)}` })),
+    el('button', { className: 'small', textContent: '🗑️', title: 'Verwijder opname',
+      onclick: () => { if (confirm('Deze opname verwijderen?')) link.send({ type: 'recording-delete', id: r.id }); } }))));
+}
 
 // ---------- verzoekjes en chat ----------
 function showRequests(list) {

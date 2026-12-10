@@ -2,12 +2,16 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#160a12">
 <title>KersFM – DJ-paneel</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍒</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="wrap">
-  <header><div class="logo"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 21C12 12 18 6 27 4M23 23C22 15 22 9 27 4" fill="none" stroke="#6fd08c" stroke-width="2.5" stroke-linecap="round"/><circle cx="10" cy="25" r="7" fill="#ff3d63"/><circle cx="24" cy="26" r="7" fill="#ff3d63"/></svg><b>Kers<span>FM</span></b></div><div id="badge" class="badge">Offline</div></header>
+  <header><div class="logo"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 21C12 12 18 6 27 4M23 23C22 15 22 9 27 4" fill="none" stroke="#6fd08c" stroke-width="2.5" stroke-linecap="round"/><circle cx="10" cy="25" r="7" fill="#ff3d63"/><circle cx="24" cy="26" r="7" fill="#ff3d63"/></svg><b>Kers<span>FM</span></b></div><div class="row"><a class="pill" href="/" target="_blank">👂 Luisterpagina</a><div id="badge" class="badge">Offline</div></div></header>
 
   <form class="card login stack" id="login">
     <h2>DJ-login</h2>
@@ -37,7 +41,7 @@
 
       <section class="card">
         <h2>Nu aan het draaien</h2>
-        <div class="title" id="current">Niks</div>
+        <div class="current"><img id="cover" alt="" hidden><div class="title" id="current">Niks</div></div>
         <div class="progress" id="progress"><div></div></div>
         <div class="muted" id="time">0:00 / 0:00</div>
         <div class="row" style="margin-top:12px;flex-wrap:wrap">
@@ -96,6 +100,11 @@
       <section class="card">
         <h2>Verzoekjes</h2>
         <ul class="scroll" id="requests"><li class="muted">Nog geen verzoekjes</li></ul>
+      </section>
+      <section class="card">
+        <h2>Herhalingen</h2>
+        <ul class="scroll" id="recordings"><li class="muted">Nog geen opnames</li></ul>
+        <div class="muted">Elke uitzending van minstens een minuut wordt opgenomen en herhaald als er geen DJ is.</div>
       </section>
       <section class="card">
         <h2>Spotify-setlist</h2>
