@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KersFM – live internetradio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 21C12 12 18 6 27 4M23 23C22 15 22 9 27 4" fill="none" stroke="#6fd08c" stroke-width="2.5" stroke-linecap="round"/><circle cx="10" cy="25" r="7" fill="#ff3d63"/><circle cx="24" cy="26" r="7" fill="#ff3d63"/></svg><b>Kers<span>FM</span></b></div><div id="badge" class="badge">Offline</div></header>
+  <div class="grid">
+    <div class="col">
+      <section class="card player" id="player">
+        <div class="muted" id="dj">Er is nu geen DJ live</div>
+        <div class="title" id="title">Kom straks terug</div>
+        <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <button class="play primary" id="play" aria-label="Afspelen">▶</button>
+        <div class="muted" id="state">Druk op play om te luisteren</div>
+        <div class="row" style="max-width:280px;margin:14px auto 0">🔈<input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">🔊</div>
+        <div class="muted" id="count" style="margin-top:10px"></div>
+      </section>
+      <section class="card">
+        <h2>Net gedraaid</h2>
+        <ul id="history"><li class="muted">Nog niks gedraaid</li></ul>
+      </section>
+    </div>
+    <div class="col">
+      <section class="card">
+        <h2>Jouw naam</h2>
+        <input type="text" id="name" maxlength="24" placeholder="Luisteraar">
+      </section>
+      <section class="card">
+        <h2>Verzoekje</h2>
+        <form class="row" id="requestForm">
+          <input type="text" id="request" maxlength="200" placeholder="Artiest – titel of Spotify-link" aria-label="Verzoekje">
+          <button class="primary">Stuur</button>
+        </form>
+        <div class="muted" id="requestMsg" role="status" style="margin-top:8px"></div>
+      </section>
+      <section class="card">
+        <h2>Chat</h2>
+        <ul class="chat" id="chat"></ul>
+        <form class="row" id="chatForm">
+          <input type="text" id="message" maxlength="200" placeholder="Zeg iets..." aria-label="Chatbericht">
+          <button>Stuur</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+<audio id="audio" preload="none"></audio>
+<script src="common.js"></script>
+<script src="luister.js"></script>
+</body>
+</html>

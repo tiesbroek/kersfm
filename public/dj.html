@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KersFM – DJ-paneel</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 21C12 12 18 6 27 4M23 23C22 15 22 9 27 4" fill="none" stroke="#6fd08c" stroke-width="2.5" stroke-linecap="round"/><circle cx="10" cy="25" r="7" fill="#ff3d63"/><circle cx="24" cy="26" r="7" fill="#ff3d63"/></svg><b>Kers<span>FM</span></b></div><div id="badge" class="badge">Offline</div></header>
+
+  <form class="card login stack" id="login">
+    <h2>DJ-login</h2>
+    <input type="text" id="djName" maxlength="24" placeholder="Je DJ-naam" required>
+    <input type="password" id="password" placeholder="Wachtwoord" required autocomplete="current-password">
+    <button class="primary">Inloggen</button>
+    <div class="muted" id="loginMsg" role="alert"></div>
+  </form>
+
+  <div class="grid" id="panel" hidden>
+    <div class="col">
+      <section class="card stack">
+        <div class="row">
+          <button class="primary" id="goLive">🔴 Ga live</button>
+          <button id="mic">🎙️ Microfoon uit</button>
+          <span class="muted" id="count" style="margin-left:auto"></span>
+        </div>
+        <div class="muted" id="liveMsg" role="status">Zoek een nummer, zet het klaar en klik op Ga live.</div>
+      </section>
+
+      <section class="card stack">
+        <h2 style="margin:0">PC-audio</h2>
+        <button id="pc">🖥️ PC-audio kiezen</button>
+        <input type="text" id="pcTitle" maxlength="120" placeholder="Wat draai je nu? (zien luisteraars)" aria-label="Titel voor luisteraars" hidden>
+        <div class="muted" id="pcMsg" role="status">Kies een tabblad of je hele scherm en vink audio delen aan. Voor een programma: kies het hele scherm.</div>
+      </section>
+
+      <section class="card">
+        <h2>Nu aan het draaien</h2>
+        <div class="title" id="current">Niks</div>
+        <div class="progress" id="progress"><div></div></div>
+        <div class="muted" id="time">0:00 / 0:00</div>
+        <div class="row" style="margin-top:12px;flex-wrap:wrap">
+          <button class="primary" id="playPause">▶ Start</button>
+          <button id="next">⏭ Volgende</button>
+          <button id="auto" class="on">Automatisch mixen aan</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Zoek muziek</h2>
+        <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
+          <button type="button" id="folder">📁 Kies je muziekmap</button>
+          <span class="muted" id="folderMsg">Eén keer kiezen, daarna zoek je gewoon.</span>
+        </div>
+        <form class="row" id="searchForm">
+          <input type="text" id="search" maxlength="100" placeholder="Nummer, artiest of genre" aria-label="Zoek muziek">
+          <button class="primary">Zoek</button>
+        </form>
+        <div class="muted" id="searchMsg" role="status" style="margin-top:8px"></div>
+        <ul class="scroll" id="results"></ul>
+        <div class="muted">💿 = jouw muziekmap. De rest komt van <a href="https://audius.co" target="_blank" rel="noopener">Audius</a>.</div>
+      </section>
+
+      <section class="card">
+        <h2>Playlist</h2>
+        <ul class="scroll" id="queue"></ul>
+        <details style="margin-top:8px">
+          <summary class="muted">Eigen bestanden toevoegen (hoeft niet)</summary>
+          <label class="drop" id="drop">➕ Sleep hierheen of klik om te kiezen
+            <input type="file" id="files" accept="audio/*" multiple hidden></label>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Volume</h2>
+        <label>Muziek <input type="range" id="musicVol" min="0" max="1" step="0.01" value="0.9"></label>
+        <label>Microfoon <input type="range" id="micVol" min="0" max="2" step="0.01" value="1"></label>
+        <label>Eigen koptelefoon <input type="range" id="monitorVol" min="0" max="1" step="0.01" value="0.7"></label>
+        <div class="muted">Draag een koptelefoon als de microfoon aan staat.</div>
+      </section>
+
+      <section class="card">
+        <h2>Jingles</h2>
+        <div class="pads">
+          <button data-jingle="kers">🍒 KersFM-deuntje</button>
+          <button data-jingle="air">📣 Toeter</button>
+          <button data-jingle="swoosh">💨 Swoosh</button>
+          <label class="drop" style="padding:8px">➕ Eigen jingle<input type="file" id="jingleFile" accept="audio/*" hidden></label>
+        </div>
+        <div class="pads" id="ownJingles" style="margin-top:8px"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>Verzoekjes</h2>
+        <ul class="scroll" id="requests"><li class="muted">Nog geen verzoekjes</li></ul>
+      </section>
+      <section class="card">
+        <h2>Spotify-setlist</h2>
+        <form class="row" id="spotifyForm">
+          <input type="text" id="spotifyLink" placeholder="Plak een Spotify-nummerlink" aria-label="Spotify-link">
+          <button>Zet erbij</button>
+        </form>
+        <div class="muted" style="margin-top:8px">Komt bij de verzoekjes als geheugensteuntje. Spotify mag niet worden uitgezonden; zoek met 🔍 of het nummer op Audius staat.</div>
+      </section>
+      <section class="card">
+        <h2>Chat</h2>
+        <ul class="chat" id="chat"></ul>
+        <form class="row" id="chatForm">
+          <input type="text" id="message" maxlength="200" placeholder="Praat met luisteraars" aria-label="Chatbericht">
+          <button>Stuur</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script src="dj.js"></script>
+</body>
+</html>
