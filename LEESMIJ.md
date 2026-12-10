@@ -24,6 +24,14 @@ de map op een host die Node.js draait en WebSockets ondersteunt (VPS, Railway, R
 3. Microfoon aan = muziek gaat vanzelf zachter. Draag een koptelefoon.
 Er kan één DJ tegelijk live zijn. Alle DJ's gebruiken hetzelfde wachtwoord.
 
+## Als er geen DJ is
+- Uitzendingen van minstens een minuut worden opgenomen en daarna herhaald (nieuwste eerst).
+- Zijn er geen opnames, dan speelt de site nonstop populaire nummers van Audius.
+  Uitzetten: omgevingsvariabele `AUTODJ=0`.
+- Op het gratis plan van Render verdwijnen opnames als de server in slaap valt of opnieuw
+  deployt. Wil je ze bewaren, dan heb je een betaald plan met een schijf nodig (zet `REC_DIR`
+  op de map van die schijf).
+
 ## Muziek en rechten
 - De zoekbalk gebruikt Audius (gratis, vooral onafhankelijke artiesten). Hun muzieklicentie staat
   streamen door apps toe; internetradio wordt er niet met naam in genoemd.

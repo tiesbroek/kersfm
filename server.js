@@ -2,7 +2,7 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const createStation = require('./station');
 const { Readable } = require('stream');
 const { WebSocketServer } = require('ws');
 const ffmpeg = process.env.FFMPEG_PATH || require('ffmpeg-static');
@@ -14,15 +14,10 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 * 1024 });
 
-const listeners = new Set();
-let onAir = null;            // { ws, name, proc, burst: [], burstSize }
-let nowPlaying = '';
-const history = [];
 const chat = [];
 const requests = [];
 const failed = new Map();    // ip -> { count, until }
 let nextId = 1;
-let nowLink = null;
 const DJ_TOKEN = crypto.randomBytes(24).toString('hex');   // alleen ingelogde DJ's mogen zoeken
 const AUDIUS = 'https://api.audius.co/v1';
 
@@ -33,28 +28,31 @@ function onlyDj(req, res, next) {
   next();
 }
 
-// Muziek zoeken op Audius (leeg zoekveld = wat nu populair is)
-app.get('/api/search', onlyDj, async (req, res) => {
-  const q = String(req.query.q || '').slice(0, 100).trim();
+async function audiusTracks(q) {
   const url = q
     ? `${AUDIUS}/tracks/search?query=${encodeURIComponent(q)}&app_name=KersFM`
     : `${AUDIUS}/tracks/trending?app_name=KersFM`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(r.status);
+  const { data = [] } = await r.json();
+  return data
+    .filter(t => t.is_streamable !== false && !t.is_stream_gated && t.access?.stream !== false
+      && !t.allowed_api_keys && t.duration < 900)
+    .slice(0, 25)
+    .map(t => ({
+      id: t.id,
+      title: t.title,
+      artist: t.user?.name || 'Onbekend',
+      duration: t.duration,
+      image: t.artwork?.['480x480'] || t.artwork?.['150x150'] || null,
+      link: t.permalink ? `https://audius.co${t.permalink}` : null
+    }));
+}
+
+// Muziek zoeken (leeg zoekveld = wat nu populair is)
+app.get('/api/search', onlyDj, async (req, res) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error(r.status);
-    const { data = [] } = await r.json();
-    res.json(data
-      .filter(t => t.is_streamable !== false && !t.is_stream_gated && t.access?.stream !== false
-        && !t.allowed_api_keys && t.duration < 900)
-      .slice(0, 25)
-      .map(t => ({
-        id: t.id,
-        title: t.title,
-        artist: t.user?.name || 'Onbekend',
-        duration: t.duration,
-        image: t.artwork?.['150x150'] || null,
-        link: t.permalink ? `https://audius.co${t.permalink}` : null
-      })));
+    res.json(await audiusTracks(String(req.query.q || '').slice(0, 100).trim()));
   } catch (err) {
     console.error('Zoeken mislukt:', err.message);
     res.status(502).json({ error: 'Zoeken lukt nu niet. Probeer het zo nog eens.' });
@@ -84,29 +82,13 @@ app.get('/api/track/:id', onlyDj, async (req, res) => {
   }
 });
 
-app.get('/stream', (req, res) => {
-  if (!onAir) return res.status(503).send('KersFM is nu niet live');
-  res.writeHead(200, {
-    'Content-Type': 'audio/mpeg',
-    'Cache-Control': 'no-store',
-    'X-Accel-Buffering': 'no',
-    'icy-name': 'KersFM'
-  });
-  for (const chunk of onAir.burst) res.write(chunk);
-  listeners.add(res);
-  sendStatus();
-  res.on('close', () => { listeners.delete(res); sendStatus(); });
+const station = createStation({
+  ffmpeg,
+  getAutoTracks: () => audiusTracks(''),
+  trackStreamUrl: id => `${AUDIUS}/tracks/${id}/stream?app_name=KersFM`,
+  onChange: () => sendStatus()
 });
-
-const status = () => ({
-  type: 'status',
-  live: !!onAir,
-  dj: onAir ? onAir.name : null,
-  title: nowPlaying,
-  link: nowLink,
-  listeners: listeners.size,
-  history
-});
+app.get('/stream', (req, res) => station.addListener(res));
 
 function send(ws, msg) {
   if (ws.readyState === 1) ws.send(JSON.stringify(msg));
@@ -114,52 +96,9 @@ function send(ws, msg) {
 function broadcast(msg, djOnly = false) {
   for (const ws of wss.clients) if (!djOnly || ws.dj) send(ws, msg);
 }
-function sendStatus() { broadcast(status()); }
-
-function startBroadcast(ws) {
-  if (onAir) return send(ws, { type: 'error', text: `${onAir.name} is al live.` });
-  const proc = spawn(ffmpeg, [
-    '-hide_banner', '-loglevel', 'error',
-    '-fflags', 'nobuffer', '-probesize', '32k', '-analyzeduration', '0',
-    '-i', 'pipe:0',
-    '-vn', '-ac', '2', '-ar', '44100', '-b:a', '128k',
-    '-f', 'mp3', '-write_xing', '0', '-id3v2_version', '0', '-flush_packets', '1', 'pipe:1'
-  ]);
-  const session = { ws, name: ws.dj, proc, burst: [], burstSize: 0 };
-  onAir = session;
-
-  proc.stdout.on('data', chunk => {
-    session.burst.push(chunk);
-    session.burstSize += chunk.length;
-    while (session.burstSize > 48 * 1024 && session.burst.length > 1) {
-      session.burstSize -= session.burst.shift().length;
-    }
-    for (const res of listeners) {
-      if (res.writableLength > 1024 * 1024) res.destroy();   // te trage verbinding
-      else res.write(chunk);
-    }
-  });
-  proc.stderr.on('data', d => { if (onAir === session) console.error('ffmpeg:', d.toString().trim()); });
-  proc.stdin.on('error', () => {});
-  proc.on('error', err => { console.error('ffmpeg start niet:', err.message); stopBroadcast(session); });
-  proc.on('close', () => stopBroadcast(session));
-
-  send(ws, { type: 'live-ok' });
-  sendStatus();
-}
-
-function stopBroadcast(session = onAir) {
-  if (!session || onAir !== session) return;
-  onAir = null;
-  nowPlaying = '';
-  nowLink = null;
-  session.proc.stdin.end();
-  setTimeout(() => session.proc.kill('SIGKILL'), 2000).unref();
-  for (const res of listeners) res.end();
-  listeners.clear();
-  send(session.ws, { type: 'stopped' });
-  sendStatus();
-}
+function sendStatus() { broadcast(station.status()); }
+function sendRecordings() { broadcast({ type: 'recordings', recordings: station.recordings() }, true); }
+const safeUrl = (v, start) => String(v || '').startsWith(start) ? String(v).slice(0, 400) : null;
 
 // Titel en hoes van een Spotify-link (openbare oEmbed, geen account of sleutel nodig)
 async function spotifyInfo(link) {
@@ -190,12 +129,12 @@ wss.on('connection', (ws, req) => {
   const ip = req.socket.remoteAddress;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(ws, status());
+  send(ws, station.status());
   send(ws, { type: 'chat-history', messages: chat });
 
   ws.on('message', async (data, isBinary) => {
     if (isBinary) {
-      if (onAir && onAir.ws === ws && onAir.proc.stdin.writable) onAir.proc.stdin.write(data);
+      station.feed(ws, data);
       return;
     }
     let msg;
@@ -218,6 +157,16 @@ wss.on('connection', (ws, req) => {
       ws.dj = clean(msg.name, 24) || 'DJ';
       send(ws, { type: 'auth-ok', name: ws.dj, token: DJ_TOKEN });
       send(ws, { type: 'requests', requests });
+      send(ws, { type: 'recordings', recordings: station.recordings() });
+      return;
+    }
+
+    if (msg.type === 'ping') return;   // houdt de server wakker zolang iemand luistert
+
+    if (msg.type === 'react') {
+      if (['❤️', '🔥', '🍒', '👏', '🎉'].includes(msg.emoji) && !tooFast(ws, 'lastReact', 600)) {
+        broadcast({ type: 'react', emoji: msg.emoji });
+      }
       return;
     }
 
@@ -257,18 +206,24 @@ wss.on('connection', (ws, req) => {
 
     if (!ws.dj) return;   // alles hieronder is alleen voor DJ's
 
-    if (msg.type === 'live-start') startBroadcast(ws);
-    else if (msg.type === 'live-stop' && onAir?.ws === ws) stopBroadcast();
-    else if (msg.type === 'now-playing' && onAir?.ws === ws) {
-      const title = clean(msg.title, 120);
-      if (title === nowPlaying) return;
-      nowPlaying = title;
-      nowLink = String(msg.link || '').startsWith('https://audius.co/') ? clean(msg.link, 300) : null;
-      if (title) {
-        history.unshift({ title, link: nowLink, time: Date.now() });
-        history.length = Math.min(history.length, 8);
-      }
-      sendStatus();
+    if (msg.type === 'live-start') {
+      const error = station.startLive(ws, ws.dj);
+      send(ws, error ? { type: 'error', text: error } : { type: 'live-ok' });
+    }
+    else if (msg.type === 'live-stop') {
+      if (station.stopLive(ws)) send(ws, { type: 'stopped' });
+      setTimeout(sendRecordings, 1500);
+    }
+    else if (msg.type === 'now-playing' && station.isOwner(ws)) {
+      station.nowPlaying({
+        title: clean(msg.title, 120),
+        link: safeUrl(msg.link, 'https://audius.co/'),
+        image: safeUrl(msg.image, 'https://')
+      });
+    }
+    else if (msg.type === 'recording-delete') {
+      station.deleteRecording(String(msg.id));
+      sendRecordings();
     }
     else if (msg.type === 'request-done') {
       const i = requests.findIndex(r => r.id === msg.id);
@@ -282,7 +237,7 @@ wss.on('connection', (ws, req) => {
     }
   });
 
-  ws.on('close', () => { if (onAir?.ws === ws) stopBroadcast(); });
+  ws.on('close', () => { if (station.stopLive(ws)) setTimeout(sendRecordings, 1500); });
   ws.on('error', () => {});
 });
 
