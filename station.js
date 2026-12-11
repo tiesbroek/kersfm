@@ -16,6 +16,14 @@ const MAX_TOTAL = 400 * 1024 * 1024;                              // ongeveer 7 
 const MAX_ONE = 200 * 1024 * 1024;
 const MAX_COUNT = 15;
 const AUTODJ = process.env.AUTODJ !== '0';
+const MUSIC_DIR = process.env.MUSIC_DIR || '';   // eigen muziek voor nonstop, in plaats van Audius
+
+function ownTracks() {
+  try {
+    return fs.readdirSync(MUSIC_DIR).filter(f => /\.(mp3|m4a|aac|ogg|wav|flac)$/i.test(f))
+      .map(f => ({ file: path.join(MUSIC_DIR, f), name: f.replace(/\.[^.]+$/, '').replace(/_/g, ' ') }));
+  } catch { return []; }
+}
 
 module.exports = function createStation({ ffmpeg, getAutoTracks, trackStreamUrl, onChange }) {
   const listeners = new Set();
@@ -141,22 +149,31 @@ module.exports = function createStation({ ffmpeg, getAutoTracks, trackStreamUrl,
     async function next() {
       if (stopped) return;
       try {
-        if (!queue.length) queue = (await getAutoTracks()).sort(() => Math.random() - 0.5);
+        if (!queue.length) {
+          const found = MUSIC_DIR ? ownTracks() : await getAutoTracks();
+          queue = found.keepOrder ? found : found.sort(() => Math.random() - 0.5);
+        }
         const track = queue.shift();
         if (!track) return again(30000);
-        const r = await fetch(trackStreamUrl(track.id), { signal: abort.signal });
-        if (!r.ok) return again(3000);
-        const child = proc = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-re', '-i', 'pipe:0', ...MP3_OUT]);
-        const body = Readable.fromWeb(r.body);
-        body.on('error', () => child.stdin.destroy());
+        let body = null;
+        if (!track.file) {
+          const r = await fetch(trackStreamUrl(track.id), { signal: abort.signal });
+          if (!r.ok) return again(3000);
+          body = Readable.fromWeb(r.body);
+        }
+        if (stopped) return;
+        const child = proc = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-re', '-i', track.file || 'pipe:0', ...MP3_OUT]);
         child.stdin.on('error', () => {});
-        body.pipe(child.stdin);
+        if (body) {
+          body.on('error', () => child.stdin.destroy());
+          body.pipe(child.stdin);
+        }
         let bytes = 0;
         child.stdout.on('data', c => { if (!stopped) { bytes += c.length; output(c); } });
         child.stderr.on('data', () => {});
         child.on('error', () => {});
-        child.on('close', () => { body.destroy(); again(bytes ? 0 : 3000); });
-        setNow({ title: `${track.artist} - ${track.title}`, link: track.link, image: track.image });
+        child.on('close', () => { body?.destroy(); again(bytes ? 0 : 3000); });
+        setNow(track.file ? { title: track.name } : { title: `${track.artist} - ${track.title}`, link: track.link, image: track.image });
       } catch (err) {
         if (!stopped) console.error('Nonstop muziek lukt nu niet:', err.message);
         again(10000);
@@ -254,7 +271,7 @@ module.exports = function createStation({ ffmpeg, getAutoTracks, trackStreamUrl,
     },
     status: () => ({
       type: 'status', mode, live: mode === 'live', available: !!live || hasFiller(),
-      replays: recordings.length, replayDate, dj, ...now, listeners: listeners.size, history
+      replays: recordings.length, replayDate, dj, ...now, listeners: [...listeners].filter(l => !l.hidden).length, history
     })
   };
 };
