@@ -30,17 +30,25 @@ function showBadge(mode) {
   $('badge').className = 'badge ' + (names[mode] ? mode : '');
 }
 
-function chatLine(m, onDelete) {
+function chatLine(m, onDelete, onBlock) {
   const li = el('li', { className: m.dj ? 'isdj' : '' },
     el('span', { className: 'grow' }, el('b', { textContent: m.name + ': ' }), m.text));
   if (onDelete) li.append(el('button', { className: 'small', textContent: '✕', title: 'Verwijder', onclick: () => onDelete(m.id) }));
+  if (onBlock && !m.dj) li.append(el('button', { className: 'small', textContent: '🚫', title: 'Blokkeer 15 minuten', onclick: () => onBlock(m) }));
   return li;
 }
 
-function addChat(messages, replace, onDelete) {
+function addChat(messages, replace, onDelete, onBlock) {
   const list = $('chat');
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   if (replace) list.replaceChildren();
-  list.append(...messages.map(m => chatLine(m, onDelete)));
+  list.append(...messages.map(m => chatLine(m, onDelete, onBlock)));
   if (atBottom || replace) list.scrollTop = list.scrollHeight;
 }
+
+// Opent het nummer in Spotify (de app als die er is). Alleen een zoeklink: er wordt niets van Spotify afgespeeld.
+const spotifyUrl = title => 'https://open.spotify.com/search/' + encodeURIComponent(String(title).replace(/\s[-–]\s/, ' '));
+const spotifyButton = (title, text = 'Spotify') => el('a', {
+  className: 'spotify', href: spotifyUrl(title), target: '_blank', rel: 'noopener',
+  textContent: text, title: `Zoek "${title}" in Spotify`
+});
